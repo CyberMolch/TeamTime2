@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../data/store';
 import { useNav } from '../nav';
 import { EventType, Player, STATUS_LABEL, TYPE_LABEL, TeamEvent, isMatch } from '../types';
@@ -13,6 +13,7 @@ import { buildReport, savePDF } from '../lib/pdf';
 import { importFussballdeScorers } from '../lib/scorers';
 import { Icon } from '../components/Icon';
 import { ResultBadge } from '../components/EventRow';
+import { CardRanking, cardGamesOf, cardSum } from '../components/CardRanking';
 import { Empty, Meter, PageHead, Segmented, useDialog } from '../components/ui';
 
 type SortKey = 'rate' | 'present' | 'absent' | 'name';
@@ -64,28 +65,10 @@ export function StatsView() {
     const cup = cardTotals(p, events, seasonLong, 'cup', seasonStart, to);
     return scope === 'cup' ? cup : addCards(league, cup);
   };
-  const [cardSort, setCardSort] = useState<'most' | 'severe' | 'name'>('most');
-  const [cardGamesAll, setCardGamesAll] = useState(false);
-  const [cardOpen, setCardOpen] = useState<string[]>([]);
-  // Spiele, in denen ein Spieler Karten bekommen hat (laufende Saison, gewählter Wettbewerb)
-  const cardGames = (pid: string, scope: 'league' | 'cup' | 'all') => {
-    const to = nextSeasonStart(seasonStart);
-    const types = scope === 'league' ? ['match'] : scope === 'cup' ? ['cup'] : ['match', 'cup'];
-    return events
-      .filter((e) => types.includes(e.type) && e.date >= seasonStart && e.date < to)
-      .map((e) => ({ e, m: e.scorers?.[pid] }))
-      .filter((x) => x.m && (x.m.yellow || x.m.yellowRed || x.m.red))
-      .sort((a, b) => a.e.date.localeCompare(b.e.date));
-  };
-  const cardSum = (s: CardCount) => s.yellow + s.yellowRed + s.red;
-  const cards = useMemo(() => {
-    const byName = (a: { p: Player }, b: { p: Player }) => a.p.name.localeCompare(b.p.name, 'de');
-    const severe = (a: { s: CardCount }, b: { s: CardCount }) => b.s.red - a.s.red || b.s.yellowRed - a.s.yellowRed || b.s.yellow - a.s.yellow;
-    return players
-      .map((p) => ({ p, s: seasonCards(p, cardScope), games: cardGames(p.id, cardScope) }))
-      .filter((x) => x.s.yellow || x.s.yellowRed || x.s.red)
-      .sort((a, b) => (cardSort === 'name' ? byName(a, b) : cardSort === 'severe' ? severe(a, b) || byName(a, b) : cardSum(b.s) - cardSum(a.s) || severe(a, b) || byName(a, b)));
-  }, [players, allInRange, cardScope, cardSort]);
+  const cardTypes = cardScope === 'league' ? ['match'] : cardScope === 'cup' ? ['cup'] : ['match', 'cup'];
+  const cardGames = (pid: string, scope: 'league' | 'cup' | 'all') =>
+    cardGamesOf(pid, events, scope === 'league' ? ['match'] : scope === 'cup' ? ['cup'] : ['match', 'cup'], seasonStart, nextSeasonStart(seasonStart));
+  const cards = useMemo(() => players.map((p) => ({ p, s: seasonCards(p, cardScope) })).filter((x) => cardSum(x.s) > 0), [players, allInRange, cardScope]);
   const snapshotFits = FUSSBALLDE_SNAPSHOT.season === seasonLong;
   const snapshotNewer = snapshotFits && !players.some((p) => p.ext?.season === seasonLong && p.ext.updatedAt >= FUSSBALLDE_SNAPSHOT.updatedAt);
   const [importing, setImporting] = useState(false);
@@ -471,126 +454,10 @@ export function StatsView() {
                     ]}
                   />
                 </div>
-                {cards.length > 0 && (
-                  <div className="toolbar card-tools">
-                    <Segmented
-                      label="Sortierung"
-                      value={cardSort}
-                      onChange={setCardSort}
-                      options={[
-                        { value: 'most', label: 'Meiste Karten' },
-                        { value: 'severe', label: 'Rot zuerst' },
-                        { value: 'name', label: 'A–Z' },
-                      ]}
-                    />
-                    <label className="check small">
-                      <input type="checkbox" checked={cardGamesAll} onChange={(x) => setCardGamesAll(x.target.checked)} />
-                      Spiele bei allen anzeigen
-                    </label>
-                  </div>
-                )}
                 {cards.length === 0 ? (
                   <p className="muted small">Keine Karten {cardScope === 'league' ? 'in Punktspielen' : cardScope === 'cup' ? 'im Pokal' : ''} eingetragen. Karten trägst du beim jeweiligen Spiel ein – tippe auf „Nachtragen“.</p>
                 ) : (
-                  <div className="table-wrap">
-                    <table className="data">
-                      <thead>
-                        <tr>
-                          <th>Spieler</th>
-                          <th className="r">
-                            <span className="card-ico card-y" title="Gelb" /> <span className="hide-sm">Gelb</span>
-                          </th>
-                          <th className="r">
-                            <span className="card-ico card-yr" title="Gelb-Rot" /> <span className="hide-sm">Gelb-Rot</span>
-                          </th>
-                          <th className="r">
-                            <span className="card-ico card-r" title="Rot" /> <span className="hide-sm">Rot</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cards.map(({ p, s, games }, i) => {
-                          const open = cardGamesAll || cardOpen.includes(p.id);
-                          const rank = cardSort === 'name' ? null : i > 0 && (cardSort === 'most' ? cardSum(cards[i - 1].s) === cardSum(s) : cards[i - 1].s.red === s.red && cards[i - 1].s.yellowRed === s.yellowRed && cards[i - 1].s.yellow === s.yellow) ? '' : `${i + 1}.`;
-                          return (
-                            <Fragment key={p.id}>
-                              <tr
-                                className={'card-row' + (open ? ' open' : '')}
-                                onClick={() => setCardOpen((o) => (o.includes(p.id) ? o.filter((x) => x !== p.id) : [...o, p.id]))}
-                                style={{ cursor: 'pointer' }}
-                                aria-expanded={open}
-                              >
-                                <td className="name">
-                                  {rank !== null && <span className="card-rank">{rank}</span>}
-                                  {p.name}
-                                  <span className="card-count small muted hide-sm"> · {cardSum(s)} {cardSum(s) === 1 ? 'Karte' : 'Karten'}</span>
-                                  <Icon name="chevronDown" size={16} className={'card-chev' + (open ? ' flip' : '')} />
-                                </td>
-                                <td className="r num strong">{s.yellow || '–'}</td>
-                                <td className="r num strong">{s.yellowRed || '–'}</td>
-                                <td className="r num strong">{s.red || '–'}</td>
-                              </tr>
-                              {open && (
-                                <tr className="card-games">
-                                  <td colSpan={4}>
-                                    {games.length === 0 ? (
-                                      <span className="small muted">Keine Spiele mit Karten gefunden.</span>
-                                    ) : (
-                                      <ul>
-                                        {games.map(({ e, m }) => (
-                                          <li key={e.id}>
-                                            <button
-                                              className="card-game"
-                                              onClick={(ev) => {
-                                                ev.stopPropagation();
-                                                go({ tab: 'events', eventId: e.id });
-                                              }}
-                                            >
-                                              <span className="card-game-icons">
-                                                {Array.from({ length: m!.yellow || 0 }, (_, k) => (
-                                                  <i key={`y${k}`} className="card-ico card-y" title="Gelb" />
-                                                ))}
-                                                {m!.yellowRed ? <i className="card-ico card-yr" title="Gelb-Rot" /> : null}
-                                                {m!.red ? <i className="card-ico card-r" title="Rot" /> : null}
-                                              </span>
-                                              <span className="num">{formatDateNumeric(e.date).slice(0, 6)}</span>
-                                              <span className="grow">
-                                                {eventTitle(e)}
-                                                {cardScope === 'all' && <span className="muted hide-sm"> · {TYPE_LABEL[e.type]}</span>}
-                                                {cardScope === 'all' && e.type === 'cup' && <span className="muted show-sm"> · Pokal</span>}
-                                              </span>
-                                              {e.result && <span className="num muted hide-sm">{e.result}</span>}
-                                            </button>
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                    <button
-                                      className="link-btn small"
-                                      onClick={(ev) => {
-                                        ev.stopPropagation();
-                                        go({ tab: 'team', playerId: p.id });
-                                      }}
-                                    >
-                                      Zum Spieler
-                                    </button>
-                                  </td>
-                                </tr>
-                              )}
-                            </Fragment>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot>
-                        <tr>
-                          <td className="name">Gesamt</td>
-                          <td className="r num strong">{cards.reduce((n, c) => n + c.s.yellow, 0)}</td>
-                          <td className="r num strong">{cards.reduce((n, c) => n + c.s.yellowRed, 0)}</td>
-                          <td className="r num strong">{cards.reduce((n, c) => n + c.s.red, 0)}</td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
+                  <CardRanking rows={cards} events={events} types={cardTypes} from={seasonStart} to={nextSeasonStart(seasonStart)} />
                 )}
                 <p className="small muted" style={{ marginTop: 8 }}>
                   Summe der Karten, die bei den einzelnen {cardScope === 'league' ? 'Punktspielen' : cardScope === 'cup' ? 'Pokalspielen' : 'Punkt- und Pokalspielen'} eingetragen sind. Spieler antippen zeigt, in welchem Spiel er die Karten bekommen hat.

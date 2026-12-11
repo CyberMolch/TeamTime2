@@ -7,6 +7,7 @@ import { addCards, CardScope, cardTotals, hasCards } from '../lib/stats';
 import { Empty, PageHead, Segmented, useDialog } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { GameUpdateSheet } from '../components/GameUpdate';
+import { CardRanking } from '../components/CardRanking';
 
 // Karten-Seite: Summe der bei den einzelnen Spielen eingetragenen Karten (Liga und Pokal getrennt).
 // CardInput wird vom Fenster „Tore & Karten aktualisieren“ und der Torschützen-Bearbeitung genutzt.
@@ -31,8 +32,7 @@ export function CardsView() {
   const rows = useMemo(
     () =>
       players
-        .map((p) => ({ p, total: cardTotals(p, events, season, scope, from, to) }))
-        .sort((a, b) => b.total.red - a.total.red || b.total.yellowRed - a.total.yellowRed || b.total.yellow - a.total.yellow || a.p.name.localeCompare(b.p.name, 'de')),
+        .map((p) => ({ p, total: cardTotals(p, events, season, scope, from, to) })),
     [players, events, season, scope, from, to],
   );
   const sum = rows.reduce((a, r) => addCards(a, r.total), { yellow: 0, yellowRed: 0, red: 0 } as CardCount);
@@ -109,48 +109,11 @@ export function CardsView() {
           </Empty>
         </div>
       ) : (
-        <div className="table-wrap">
-          <table className="data cards-table">
-            <thead>
-              <tr>
-                <th>Spieler</th>
-                {KINDS.map(({ k, cls, label }) => (
-                  <th key={k} className="c">
-                    <span className={`card-ico ${cls}`} aria-hidden="true" /> <span className="hide-sm">{label}</span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ p, total }) => (
-                <tr key={p.id} className={hasCards(total) ? '' : 'row-dim'}>
-                  <td className="name">
-                    <button className="fee-name" onClick={() => go({ tab: 'team', playerId: p.id })}>
-                      {p.name}
-                    </button>
-                  </td>
-                  {KINDS.map(({ k }) => (
-                    <td key={k} className="c num strong">
-                      {total[k] || <span className="muted">–</span>}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td className="name">Gesamt</td>
-                <td className="c num strong">{sum.yellow}</td>
-                <td className="c num strong">{sum.yellowRed}</td>
-                <td className="c num strong">{sum.red}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+        <CardRanking rows={rows.map((r) => ({ p: r.p, s: r.total }))} events={events} types={[scope]} from={from} to={to} showZero />
       )}
       <p className="small muted" style={{ marginTop: 10 }}>
-        Summe der Karten, die bei den {scope === 'match' ? 'Punktspielen' : 'Pokalspielen'} der Saison {season} eingetragen sind ({games} {games === 1 ? 'Spiel' : 'Spiele'} mit Karten). Eintragen oder
-        korrigieren über „Nach Spiel aktualisieren“ oder unter Ergebnisse.
+        Summe der Karten, die bei den {scope === 'match' ? 'Punktspielen' : 'Pokalspielen'} der Saison {season} eingetragen sind ({games} {games === 1 ? 'Spiel' : 'Spiele'} mit Karten). Spieler antippen zeigt die Spiele, in denen er die
+        Karten bekommen hat. Eintragen oder korrigieren über „Nach Spiel aktualisieren“ oder unter Ergebnisse.
       </p>
     </>
   );
