@@ -125,7 +125,7 @@ export async function scheduleReminders(events: TeamEvent[], players: Player[], 
         .filter((x) => x.n.schedule.at.getTime() > now + 60_000 && (!prefs.onlyOpen || x.open > 0))
         .slice(0, 40)
         .map((x) => x.n);
-  planned.push(...(birthdays as typeof planned));
+  (planned as { extra: Record<string, string> }[]).push(...birthdays);
 
   const signature = JSON.stringify(planned.map((n) => [n.title, n.body, n.schedule.at.getTime()]));
   if (signature === lastSignature) return planned.length;

@@ -2630,3 +2630,25 @@ body {
 .lu-slot.on .lu-dot.custom-num { box-shadow: 0 0 0 3px #fdb022, 0 2px 6px rgba(0, 0, 0, 0.25); }
 .card-input.dupe { border-color: var(--rose); box-shadow: 0 0 0 3px var(--rose-soft); }
 .tag-staff { background: var(--green-soft); color: var(--green-ink); font-weight: 600; }
+
+/* Auswertung: Karten nach Spielen aufklappen */
+.card-tools { margin: 0 0 10px; gap: 12px; align-items: center; flex-wrap: wrap; }
+.card-row td.name { white-space: normal; }
+.card-rank { display: inline-block; min-width: 2.2ch; margin-right: 6px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.card-chev { vertical-align: -3px; margin-left: 4px; color: var(--muted); transition: transform 0.15s; }
+.card-chev.flip { transform: rotate(180deg); }
+.card-row.open td { border-bottom-color: transparent; }
+.card-games td { background: var(--surface-2); padding-top: 4px !important; padding-bottom: 10px !important; }
+.card-games ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
+.card-game { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 4px; background: none; border: 0; font: inherit; font-size: 0.85rem; color: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.card-game:hover { background: var(--fill); }
+.card-game-icons { display: inline-flex; gap: 3px; min-width: 44px; }
+.card-game .grow { min-width: 0; overflow-wrap: anywhere; }
+.show-sm { display: none; }
+@media (max-width: 500px) {
+  .show-sm { display: inline; }
+  .card-games td { padding-left: 8px !important; padding-right: 8px !important; }
+  .card-game { gap: 8px; font-size: 0.82rem; }
+  .card-game-icons { min-width: 0; }
+  .card-row td.name { font-size: 0.92rem; }
+}

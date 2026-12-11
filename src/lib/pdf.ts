@@ -7,6 +7,8 @@ export interface Column {
   title: string;
   width: number; // Anteil, wird auf die Seitenbreite verteilt
   align?: 'left' | 'right' | 'center';
+  /** Langen Text umbrechen statt kürzen; "; " beginnt eine neue Zeile */
+  wrap?: boolean;
 }
 export interface Section {
   heading?: string;
@@ -69,6 +71,23 @@ export async function buildReport(opts: { title: string; subtitle?: string; club
     if (f.widthOfTextAtSize(t, size) <= max) return t;
     while (t.length > 1 && f.widthOfTextAtSize(t + '…', size) > max) t = t.slice(0, -1);
     return t + '…';
+  };
+
+  /** Text in Zeilen umbrechen: zuerst an "; ", dann an Leerzeichen */
+  const wrapLines = (s: string, f: PDFFont, size: number, max: number): string[] => {
+    const out: string[] = [];
+    for (const part of clean(s).split('; ')) {
+      let line = '';
+      for (const w of part.split(' ')) {
+        const t = line ? `${line} ${w}` : w;
+        if (line && f.widthOfTextAtSize(t, size) > max) {
+          out.push(line);
+          line = w;
+        } else line = t;
+      }
+      if (line) out.push(fit(line, f, size, max));
+    }
+    return out.length ? out : [''];
   };
 
   const newPage = () => {
@@ -140,18 +159,24 @@ export async function buildReport(opts: { title: string; subtitle?: string; club
       };
       ensure(rowH * 3);
       drawHeader();
+      const lineH = 11;
       sec.rows.forEach((r, ri) => {
-        if (y - rowH < M + 10) {
+        const wrapped = r.map((v, i) => (sec.columns![i].wrap ? wrapLines(String(v ?? ''), font, 9, widths[i] - 8) : null));
+        const lines = Math.max(1, ...wrapped.map((w) => (w ? w.length : 1)));
+        const h = rowH + (lines - 1) * lineH;
+        if (y - h < M + 10) {
           newPage();
           drawHeader();
         }
-        if (ri % 2 === 1) page!.drawRectangle({ x: M, y: y - rowH + 4, width: inner, height: rowH, color: c(ZEBRA) });
+        if (ri % 2 === 1) page!.drawRectangle({ x: M, y: y - h + 4, width: inner, height: h, color: c(ZEBRA) });
         let x = M;
         r.forEach((v, i) => {
-          drawCell(v, x, widths[i], sec.columns![i].align, font, 9);
+          const w = wrapped[i];
+          if (w) w.forEach((ln, k) => text(page!, ln, x + 4, y - rowH + 9 - k * lineH, 9, font, INK));
+          else drawCell(v, x, widths[i], sec.columns![i].align, font, 9);
           x += widths[i];
         });
-        y -= rowH;
+        y -= h;
       });
       if (sec.footer) {
         ensure(rowH + 4);
